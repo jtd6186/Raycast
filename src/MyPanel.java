@@ -22,11 +22,16 @@ public class MyPanel extends JPanel implements ActionListener, KeyListener ,Mous
     Random rand = new Random();
     boolean W,A,S,D;
     ArrayList<Line> lines;
-    int lnamt = 3;
+    int lnamt = 10;
     Vector pos = new Vector(0,0);
-    Vector normalview = new Vector(0,100);
-    Vector intersection;
-    double distance;
+    int rayamt = 131;
+    double fov = 120;
+    double turnspeed = 0.05;
+    double walkspeed = 0.005;
+    double spacing = fov/rayamt*Math.PI/180;
+    Vector[] rays = new Vector[rayamt];
+    Vector[] intersection = new Vector[rayamt];
+    double[] distance = new double[rayamt];
 
 
     MyPanel() throws IOException {
@@ -34,6 +39,14 @@ public class MyPanel extends JPanel implements ActionListener, KeyListener ,Mous
         for(int i = 0; i < lnamt;i++){
             Line line = new Line((rand.nextDouble()*2-1)*100,(rand.nextDouble()*2-1)*100,(rand.nextDouble()*2-1)*100,(rand.nextDouble()*2-1)*100);
             lines.addFirst(line);
+        }
+        int counter = 1;
+        rays[0] = new Vector(0,100);
+        for(int i = 0; i < rayamt/2;i++){
+            rays[counter++] = rays[0].rotate(-spacing*(i+1));
+        }
+        for(int i = 0; i < rayamt/2;i++){
+            rays[counter++] = rays[0].rotate(spacing*(i+1));
         }
         this.setPreferredSize(new Dimension(PANEL_WIDTH, PANEL_HEIGHT));
         this.setBackground(Color.BLACK);
@@ -58,15 +71,31 @@ public class MyPanel extends JPanel implements ActionListener, KeyListener ,Mous
             g2d.drawLine(x1,y1,x2,y2);
         }
         g2d.drawOval((int)pos.x-5,(int)pos.y-5,10,10);
-        g2d.setColor(Color.red);
-        g2d.drawLine((int)pos.x,(int)pos.y,(int)(pos.x+normalview.x),(int)(pos.y+normalview.y));
-        g2d.setColor(Color.blue);
-        g2d.fillOval((int) (intersection.x-4), (int) (intersection.y-4),8,8);
+        for(int i = 0; i < rayamt;i++){
+            g2d.setColor(Color.red);
+            g2d.drawLine((int)pos.x,(int)pos.y,(int)(pos.x+rays[i].x),(int)(pos.y+rays[i].y));
+            g2d.setColor(Color.blue);
+            g2d.fillOval((int) (intersection[i].x-4), (int) (intersection[i].y-4),8,8);
+        }
+
 
         g2d.translate(getWidth()/2,0);
-        g2d.setStroke(new BasicStroke(100));
-        g2d.setColor(new Color((int) (100-distance), (int) (100-distance), (int) (100-distance)));
-        g2d.drawLine(0,-200,0,200);
+
+        int linespace = 400/rayamt;
+        g2d.setStroke(new BasicStroke(linespace));
+        //g2d.setColor(new Color((int) (100-distance[0]), (int) (100-distance[0]), (int) (100-distance[0])));
+        //g2d.drawLine(0, (int) (-200/distance[0]),0,(int) (200/distance[0]));
+        //Right hand rays
+        for(int i = 0; i <= rayamt/2;i++){
+            g2d.setColor(new Color((int) (100-distance[i]), (int) (100-distance[i]), (int) (100-distance[i])));
+            g2d.drawLine(-i*linespace,(int) (-200/distance[i]),-i*linespace,(int) (200/distance[i]));
+        }
+        //Left hand rays
+        for(int i = rayamt/2+1; i < rayamt;i++){
+            g2d.setColor(new Color((int) (100-distance[i]), (int) (100-distance[i]), (int) (100-distance[i])));
+            g2d.drawLine((i-rayamt/2)*linespace,(int) (-200/distance[i]),(i-rayamt/2)*linespace,(int) (200/distance[i]));
+        }
+
 
 
     }
@@ -77,41 +106,65 @@ public class MyPanel extends JPanel implements ActionListener, KeyListener ,Mous
     public void actionPerformed(ActionEvent e) {
         repaint();
         if(W){
-            pos = pos.add(normalview.multiply(.01));
+            pos = pos.add(rays[0].multiply(walkspeed));
         }
         if(S){
-            pos = pos.subtract(normalview.multiply(.01));
+            pos = pos.subtract(rays[0].multiply(walkspeed));
         }
         if(D){
-            normalview = normalview.rotate(.1);
+            for(int i = 0; i < rayamt; i++) {
+                rays [i] = rays[i].rotate(turnspeed);
+            }
         }
         if(A){
-            normalview = normalview.rotate(-.1);
+            for(int i = 0; i < rayamt; i++) {
+                rays [i] = rays[i].rotate(-turnspeed);
+            }
         }
 
-        distance = normalview.length();
-        intersection = new Vector(pos.x+normalview.x,pos.y+normalview.y);
 
-        for(int i = 0; i < lines.size();i++){
-            double x1 = lines.get(i).a.x;
-            double y1 = lines.get(i).a.y;
-            double x2 = lines.get(i).b.x;
-            double y2 = lines.get(i).b.y;
-            double x3 = pos.x;
-            double y3 = pos.y;
-            double x4 = pos.x+normalview.x;
-            double y4 = pos.y+normalview.y;
-            double denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
-            if(denom == 0 )
-                break;
-            double px = ((x1 * y2 - y1 * x2) * (x3 - x4) - (x1 - x2) * (x3 * y4 - y3 * x4)) / denom;
-            double py = ((x1 * y2 - y1 * x2) * (y3 - y4) - (y1 - y2) * (x3 * y4 - y3 * x4)) / denom;
+        for(int i = 0 ; i < rayamt; i ++){
+            distance[i] = rays[i].length();
+            intersection[i] = new Vector(pos.x+rays[i].x,pos.y+rays[i].y);
+        }
 
-            double tempdist = Math.sqrt(Math.pow(x3 - px,2)+Math.pow(y3 - py,2));
-            if(tempdist < distance){
-                distance = tempdist;
-                intersection = new Vector(px,py);
-                System.out.println(tempdist);
+
+        for (int r = 0; r < rayamt;r++) {
+            for(int i = 0; i < lines.size();i++){
+                double x1 = lines.get(i).a.x;
+                double y1 = lines.get(i).a.y;
+                double x2 = lines.get(i).b.x;
+                double y2 = lines.get(i).b.y;
+                double x3 = pos.x;
+                double y3 = pos.y;
+                double x4 = pos.x+rays[r].x;
+                double y4 = pos.y+rays[r].y;
+                double denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
+
+                if(denom == 0 )
+                    continue;
+
+                double px = ((x1 * y2 - y1 * x2) * (x3 - x4) - (x1 - x2) * (x3 * y4 - y3 * x4)) / denom;
+                double py = ((x1 * y2 - y1 * x2) * (y3 - y4) - (y1 - y2) * (x3 * y4 - y3 * x4)) / denom;
+
+                if(px<Math.min(x1,x2)||px>Math.max(x1,x2)){
+                    continue;
+                }
+                if(px<Math.min(x3,x4)||px>Math.max(x3,x4)){
+                    continue;
+                }
+                if(py<Math.min(y1,y2)||py>Math.max(y1,y2)){
+                    continue;
+                }
+                if(py<Math.min(y3,y4)||py>Math.max(y3,y4)){
+                    continue;
+                }
+                double tempdist = Math.sqrt(Math.pow(x3 - px,2)+Math.pow(y3 - py,2));
+                if(tempdist < distance[r]){
+                    distance[r] = tempdist;
+                    intersection[r] = new Vector(px,py);
+                    //System.out.println(tempdist);
+                }
             }
         }
 
